@@ -1,0 +1,12 @@
+{
+  "appId": "com.arcadya.civil",
+  "appName": "ARCADYA",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#07040e",
+    "allowMixedContent": false
+  }
+}

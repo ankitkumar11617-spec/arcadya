@@ -110,6 +110,16 @@
     });
   }
 
+  function isAndroidWebView() {
+    const isNativeCap = Boolean(
+      window.Capacitor &&
+      typeof window.Capacitor.isNativePlatform === "function" &&
+      window.Capacitor.isNativePlatform()
+    );
+    const ua = navigator.userAgent || "";
+    return isNativeCap || (/Android/i.test(ua) && /;\s*wv\)/i.test(ua));
+  }
+
   function sanitizeFilename(title) {
     const clean = String(title || "arcadya-document")
       .toLowerCase()
@@ -442,10 +452,29 @@
       pdfOpenTabBtn.style.pointerEvents = "";
       pdfOpenTabBtn.style.opacity = "";
 
-      pdfFrame.src = signedUrl;
-      pdfLoader.classList.add("hidden");
-      pdfFrame.classList.remove("hidden");
-      pdfTip.classList.remove("hidden");
+      if (isAndroidWebView()) {
+        pdfFrame.classList.add("hidden");
+        pdfTip.classList.add("hidden");
+        pdfLoader.classList.remove("hidden");
+        pdfLoader.innerHTML = `
+          <div class="state-icon">📄</div>
+          <div class="state-title">Ready to open in PDF Viewer</div>
+          <div class="state-desc">Android apps view multi-page PDFs smoothly in your phone's PDF reader or browser. Tap below to open or save this file.</div>
+          <div class="flex items-center justify-center flex-wrap gap-2 mt-3">
+            <a href="${escapeHtml(signedUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">Open PDF</a>
+            <button type="button" id="pdfModalFallbackDl" class="btn btn-secondary btn-sm">Download PDF</button>
+          </div>
+        `;
+        const fbDl = document.getElementById("pdfModalFallbackDl");
+        if (fbDl) {
+          fbDl.addEventListener("click", () => downloadPdf(material.id));
+        }
+      } else {
+        pdfFrame.src = signedUrl;
+        pdfLoader.classList.add("hidden");
+        pdfFrame.classList.remove("hidden");
+        pdfTip.classList.remove("hidden");
+      }
     } catch (err) {
       console.error("[ARCADYA PDF open error]", err);
       pdfLoader.innerHTML = `
@@ -464,13 +493,17 @@
       showToast("Preparing secure download…", "info");
       const filename = sanitizeFilename(material.title);
       const signedUrl = await getSignedUrl(material.file_path, filename);
-      const a = document.createElement("a");
-      a.href = signedUrl;
-      a.download = filename;
-      a.rel = "noopener noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      if (isAndroidWebView()) {
+        window.open(signedUrl, "_blank", "noopener,noreferrer");
+      } else {
+        const a = document.createElement("a");
+        a.href = signedUrl;
+        a.download = filename;
+        a.rel = "noopener noreferrer";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
     } catch (err) {
       console.error("[ARCADYA PDF download error]", err);
       showToast(err.message, "error");

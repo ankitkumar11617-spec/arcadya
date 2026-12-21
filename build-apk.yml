@@ -1,0 +1,190 @@
+name: Build ARCADYA Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "admin.html"
+      - "style.css"
+      - "app.js"
+      - "config.js"
+      - "manifest.json"
+      - "icon-192.png"
+      - "icon-512.png"
+      - "icon-foreground.png"
+      - "apple-touch-icon.png"
+      - "package.json"
+      - "capacitor.config.json"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Prepare web assets into www/
+        run: |
+          set -e
+          rm -rf www
+          mkdir -p www
+          for f in index.html admin.html style.css app.js config.js manifest.json icon-192.png icon-512.png apple-touch-icon.png; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: Missing required file: $f"
+              exit 1
+            fi
+            cp "$f" "www/$f"
+          done
+          if grep -q "PASTE_YOUR_" www/config.js; then
+            echo "ERROR: config.js still contains placeholder key!"
+            exit 1
+          fi
+          echo "Web assets prepared:"
+          ls -la www
+
+      - name: Ensure Android SDK 34 & licenses
+        run: |
+          set -e
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+          else
+            echo "INFO: sdkmanager not found at default path; relying on runner preinstalled SDK."
+          fi
+
+      - name: Install Capacitor dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Create & sync Android project
+        run: |
+          set -e
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply ARCADYA icons & dark splash theme
+        run: |
+          set -e
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq python3-pil
+          fi
+          python3 - <<'PY'
+          import glob, os
+          from PIL import Image, ImageDraw
+
+          res_dir = "android/app/src/main/res"
+          icon_full = Image.open("icon-512.png").convert("RGB")
+          fg_src = Image.open("icon-foreground.png").convert("RGBA") if os.path.exists("icon-foreground.png") else None
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          for folder, (legacy_sz, fg_sz) in densities.items():
+              out = os.path.join(res_dir, folder)
+              os.makedirs(out, exist_ok=True)
+
+              # Standard launcher icon
+              icon_full.resize((legacy_sz, legacy_sz), Image.LANCZOS).save(os.path.join(out, "ic_launcher.png"), "PNG")
+
+              # Circular round launcher icon
+              rnd = icon_full.resize((legacy_sz, legacy_sz), Image.LANCZOS).convert("RGBA")
+              mask = Image.new("L", (legacy_sz * 4, legacy_sz * 4), 0)
+              ImageDraw.Draw(mask).ellipse([0, 0, legacy_sz * 4 - 1, legacy_sz * 4 - 1], fill=255)
+              mask = mask.resize((legacy_sz, legacy_sz), Image.LANCZOS)
+              rnd_out = Image.new("RGBA", (legacy_sz, legacy_sz), (0, 0, 0, 0))
+              rnd_out.paste(rnd, (0, 0), mask)
+              rnd_out.save(os.path.join(out, "ic_launcher_round.png"), "PNG")
+
+              # Adaptive icon foreground (centered safe zone)
+              if fg_src is not None:
+                  fg_src.resize((fg_sz, fg_sz), Image.LANCZOS).save(os.path.join(out, "ic_launcher_foreground.png"), "PNG")
+              else:
+                  canvas = Image.new("RGBA", (fg_sz, fg_sz), (7, 4, 14, 255))
+                  inner = int(fg_sz * 0.66)
+                  paste_im = icon_full.resize((inner, inner), Image.LANCZOS)
+                  offset = (fg_sz - inner) // 2
+                  canvas.paste(paste_im, (offset, offset))
+                  canvas.save(os.path.join(out, "ic_launcher_foreground.png"), "PNG")
+
+              # Overwrite background PNG if Capacitor template uses mipmap background
+              bg_png = os.path.join(out, "ic_launcher_background.png")
+              if os.path.exists(bg_png):
+                  Image.new("RGB", (fg_sz, fg_sz), (10, 4, 24)).save(bg_png, "PNG")
+
+          # Adaptive icon color background
+          values_dir = os.path.join(res_dir, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as xf:
+              xf.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  '    <color name="ic_launcher_background">#0a0418</color>\n'
+                  '</resources>\n'
+              )
+
+          # Replace default white splash screens with dark Obsidian Amethyst splash
+          for splash_path in glob.glob(os.path.join(res_dir, "drawable*", "splash.png")):
+              try:
+                  with Image.open(splash_path) as existing:
+                      w, h = existing.size
+                  splash = Image.new("RGB", (w, h), (10, 4, 24))
+                  if fg_src is not None:
+                      mark_sz = max(64, int(min(w, h) * 0.68))
+                      mark = fg_src.resize((mark_sz, mark_sz), Image.LANCZOS)
+                      splash.paste(mark, ((w - mark_sz) // 2, (h - mark_sz) // 2), mark)
+                  else:
+                      mark_sz = max(48, int(min(w, h) * 0.42))
+                      mark = icon_full.resize((mark_sz, mark_sz), Image.LANCZOS)
+                      splash.paste(mark, ((w - mark_sz) // 2, (h - mark_sz) // 2))
+                  splash.save(splash_path, "PNG")
+              except Exception as exc:
+                  print("Splash update skipped:", splash_path, exc)
+
+          print("ARCADYA icons and splash screens applied successfully.")
+          PY
+
+      - name: Build Debug APK with Gradle
+        run: |
+          set -e
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cd ..
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/ARCADYA-v1.0.0.apk
+          ls -lh dist/ARCADYA-v1.0.0.apk
+
+      - name: Upload ARCADYA Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARCADYA-Android-APK
+          path: dist/ARCADYA-v1.0.0.apk
+          if-no-files-found: error
+          retention-days: 30
