@@ -114,6 +114,25 @@
       const MAX_PDF_BYTES = 50 * 1024 * 1024;
       const SIGNED_EXPIRES = Number(CFG.SIGNED_URL_EXPIRES_IN) || 3600;
 
+      // Exact Supabase CHECK constraint values (verified from pg_constraint)
+      const ALLOWED_SECTION_CATEGORIES = [
+        { value: "diploma", label: "Diploma" },
+        { value: "competitive", label: "Competitive" },
+      ];
+      const ALLOWED_MATERIAL_TYPES = [
+        { value: "notes", label: "Notes" },
+        { value: "chapter_pdf", label: "Chapter PDF" },
+        { value: "syllabus", label: "Syllabus" },
+        { value: "pyq", label: "PYQ" },
+        { value: "important_questions", label: "Important Questions" },
+      ];
+      const ALLOWED_ANNOUNCEMENT_TAGS = [
+        { value: "update", label: "Update" },
+        { value: "exam", label: "Exam" },
+        { value: "notes", label: "Notes" },
+        { value: "urgent", label: "Urgent" },
+      ];
+
       let sbClient = null;
       let currentUser = null;
 
@@ -220,12 +239,20 @@
       function getSubject(id) { return state.subjects.find((s) => s.id === id); }
       function getChapter(id) { return state.chapters.find((c) => c.id === id); }
 
-      function uniqueValues(items, key, defaults = []) {
-        const set = new Set(defaults);
-        items.forEach((item) => {
-          if (item[key]) set.add(String(item[key]));
-        });
-        return [...set];
+      function renderSelectOptions(options, selectedValue, fallbackValue) {
+        const chosen = options.some((o) => o.value === selectedValue) ? selectedValue : fallbackValue;
+        return options
+          .map((o) => `<option value="${escapeHtml(o.value)}" ${o.value === chosen ? "selected" : ""}>${escapeHtml(o.label)}</option>`)
+          .join("");
+      }
+
+      function isAllowedValue(options, val) {
+        return options.some((o) => o.value === val);
+      }
+
+      function getOptionLabel(options, val) {
+        const found = options.find((o) => o.value === val);
+        return found ? found.label : (val || "—");
       }
 
       // Supabase init & auth verification
@@ -328,7 +355,6 @@
       // =====================================================================
       function renderMaterialsTab() {
         const editing = state.editingMaterialId ? state.materials.find((m) => m.id === state.editingMaterialId) : null;
-        const typeSuggestions = uniqueValues(state.materials, "material_type", ["notes", "pyq", "syllabus", "formula", "handwritten", "book", "practical"]);
 
         const sectionOptions = state.sections
           .map((s) => `<option value="${escapeHtml(s.id)}" ${editing?.section_id === s.id ? "selected" : ""}>${escapeHtml(s.title)}</option>`)
@@ -374,11 +400,10 @@
 
               <div class="form-group">
                 <label class="form-label" for="matType">Material Type *</label>
-                <input id="matType" list="materialTypeList" class="form-input" value="${escapeHtml(editing?.material_type || "notes")}" placeholder="notes, pyq, syllabus…" required>
-                <datalist id="materialTypeList">
-                  ${typeSuggestions.map((t) => `<option value="${escapeHtml(t)}"></option>`).join("")}
-                </datalist>
-                <span class="form-hint">Pick a suggestion or type the exact value allowed by your DB constraint.</span>
+                <select id="matType" class="form-select" required>
+                  ${renderSelectOptions(ALLOWED_MATERIAL_TYPES, editing?.material_type, "notes")}
+                </select>
+                <span class="form-hint">Exact values allowed by Supabase <span class="mono">material_type</span> constraint.</span>
               </div>
 
               <div class="form-group" style="grid-column: 1 / -1;">
@@ -393,12 +418,12 @@
 
               <div class="form-group">
                 <label class="form-label" for="matPages">Page Count (optional)</label>
-                <input id="matPages" type="number" min="1" class="form-input" value="${editing?.page_count ?? ""}" placeholder="e.g., 24">
+                <input id="matPages" type="number" min="1" step="1" class="form-input" value="${editing?.page_count ?? ""}" placeholder="e.g., 24">
               </div>
 
               <div class="form-group">
-                <label class="form-label" for="matVersion">Version</label>
-                <input id="matVersion" type="number" min="1" class="form-input" value="${editing?.version ?? 1}">
+                <label class="form-label" for="matVersion">Version *</label>
+                <input id="matVersion" type="number" min="1" step="1" class="form-input" value="${editing?.version ?? 1}" required>
               </div>
 
               <div class="form-group" style="grid-column: 1 / -1;">
@@ -472,7 +497,7 @@
                                     ${escapeHtml(sec?.title || "—")}${sub ? ` › ${escapeHtml(sub.name)}` : ""}${ch ? ` › Ch ${escapeHtml(ch.chapter_number || "")}` : ""}
                                   </div>
                                 </td>
-                                <td><span class="badge">${escapeHtml(m.material_type || "—")}</span></td>
+                                <td><span class="badge">${escapeHtml(getOptionLabel(ALLOWED_MATERIAL_TYPES, m.material_type))}</span></td>
                                 <td>${escapeHtml(formatBytes(m.file_size_bytes))} <span class="text-muted">· v${escapeHtml(m.version || 1)}</span></td>
                                 <td>${statusBadge}</td>
                                 <td>
@@ -501,12 +526,12 @@
         const subSel = document.getElementById("matSubject");
         const chSel = document.getElementById("matChapter");
 
-        function fillSubjects(selectedSubId = "") {
+        function fillSubjects(selectedSubId = "", selectedChId = "") {
           const secId = secSel.value;
           const subs = state.subjects.filter((s) => s.section_id === secId);
           subSel.innerHTML = `<option value="">None (Section-level)</option>` +
             subs.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === selectedSubId ? "selected" : ""}>${escapeHtml(s.code ? `${s.code} — ${s.name}` : s.name)}</option>`).join("");
-          fillChapters(editing?.chapter_id || "");
+          fillChapters(selectedChId);
         }
 
         function fillChapters(selectedChId = "") {
@@ -516,8 +541,8 @@
             chs.map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === selectedChId ? "selected" : ""}>${c.chapter_number ? `Ch ${escapeHtml(c.chapter_number)}: ` : ""}${escapeHtml(c.title)}</option>`).join("");
         }
 
-        fillSubjects(editing?.subject_id || "");
-        secSel.addEventListener("change", () => fillSubjects(""));
+        fillSubjects(editing?.subject_id || "", editing?.chapter_id || "");
+        secSel.addEventListener("change", () => fillSubjects("", ""));
         subSel.addEventListener("change", () => fillChapters(""));
 
         // Dropzone click & display
@@ -567,6 +592,25 @@
             }
           }
 
+          const materialType = document.getElementById("matType").value.trim();
+          const pageCountRaw = document.getElementById("matPages").value.trim();
+          const pageCount = pageCountRaw ? Number(pageCountRaw) : null;
+          const versionRaw = document.getElementById("matVersion").value.trim();
+          const version = versionRaw ? Number(versionRaw) : NaN;
+
+          if (!isAllowedValue(ALLOWED_MATERIAL_TYPES, materialType)) {
+            showToast("Please select a valid Material Type.", "error");
+            return;
+          }
+          if (pageCount !== null && (!Number.isInteger(pageCount) || pageCount <= 0)) {
+            showToast("Page Count must be a whole number greater than 0.", "error");
+            return;
+          }
+          if (!Number.isInteger(version) || version < 1) {
+            showToast("Version must be a whole number (1 or higher).", "error");
+            return;
+          }
+
           submitBtn.disabled = true;
           submitBtn.textContent = file ? "Uploading PDF…" : "Saving…";
           let newlyUploadedPath = null;
@@ -575,12 +619,8 @@
             const sectionId = secSel.value;
             const subjectId = subSel.value || null;
             const chapterId = chSel.value || null;
-            const materialType = document.getElementById("matType").value.trim();
             const title = document.getElementById("matTitle").value.trim();
             const description = document.getElementById("matDesc").value.trim() || null;
-            const pageCountRaw = document.getElementById("matPages").value.trim();
-            const pageCount = pageCountRaw ? Number(pageCountRaw) : null;
-            const version = Math.max(1, Number(document.getElementById("matVersion").value) || 1);
             const isPublished = document.getElementById("matPublished").checked;
 
             let filePath = editing?.file_path || null;
@@ -727,7 +767,6 @@
       // =====================================================================
       function renderSectionsTab() {
         const editing = state.editingSectionId ? getSection(state.editingSectionId) : null;
-        const catSuggestions = uniqueValues(state.sections, "category", ["diploma", "competitive", "exam"]);
 
         tabContent.innerHTML = `
           <div class="panel-card glass mb-4">
@@ -746,8 +785,9 @@
               </div>
               <div class="form-group">
                 <label class="form-label" for="secCategory">Category *</label>
-                <input id="secCategory" list="secCatList" class="form-input" value="${escapeHtml(editing?.category || "diploma")}" required>
-                <datalist id="secCatList">${catSuggestions.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("")}</datalist>
+                <select id="secCategory" class="form-select" required>
+                  ${renderSelectOptions(ALLOWED_SECTION_CATEGORIES, editing?.category, "diploma")}
+                </select>
               </div>
               <div class="form-group">
                 <label class="form-label" for="secSort">Sort Order</label>
@@ -774,7 +814,7 @@
                       <tr>
                         <td>${escapeHtml(s.sort_order)}</td>
                         <td><div style="font-weight: 700;">${escapeHtml(s.title)}</div><div class="text-muted mono" style="font-size: 0.74rem;">${escapeHtml(s.slug)}</div></td>
-                        <td><span class="badge">${escapeHtml(s.category || "—")}</span></td>
+                        <td><span class="badge">${escapeHtml(getOptionLabel(ALLOWED_SECTION_CATEGORIES, s.category))}</span></td>
                         <td>${s.is_active ? `<span class="badge badge-success">Active</span>` : `<span class="badge badge-warning">Hidden</span>`}</td>
                         <td>
                           <div class="flex gap-1">
@@ -805,10 +845,15 @@
 
         document.getElementById("sectionForm").addEventListener("submit", async (e) => {
           e.preventDefault();
+          const category = document.getElementById("secCategory").value.trim();
+          if (!isAllowedValue(ALLOWED_SECTION_CATEGORIES, category)) {
+            showToast("Please select a valid Section Category.", "error");
+            return;
+          }
           const payload = {
             title: titleInput.value.trim(),
             slug: slugify(slugInput.value),
-            category: document.getElementById("secCategory").value.trim(),
+            category,
             sort_order: Number(document.getElementById("secSort").value) || 0,
             is_active: document.getElementById("secActive").checked,
           };
@@ -1090,7 +1135,6 @@
         const editing = state.editingAnnouncementId
           ? state.announcements.find((a) => a.id === state.editingAnnouncementId)
           : null;
-        const tagSuggestions = uniqueValues(state.announcements, "tag", ["general", "important", "exam", "update", "new"]);
 
         tabContent.innerHTML = `
           <div class="panel-card glass mb-4">
@@ -1108,9 +1152,11 @@
                 <textarea id="annBody" class="form-textarea" placeholder="Write the full announcement details…" required>${escapeHtml(editing?.body || "")}</textarea>
               </div>
               <div class="form-group">
-                <label class="form-label" for="annTag">Tag</label>
-                <input id="annTag" list="annTagList" class="form-input" value="${escapeHtml(editing?.tag || "general")}">
-                <datalist id="annTagList">${tagSuggestions.map((t) => `<option value="${escapeHtml(t)}"></option>`).join("")}</datalist>
+                <label class="form-label" for="annTag">Tag *</label>
+                <select id="annTag" class="form-select" required>
+                  ${renderSelectOptions(ALLOWED_ANNOUNCEMENT_TAGS, editing?.tag, "update")}
+                </select>
+                <span class="form-hint">Exact values allowed by Supabase <span class="mono">tag</span> constraint.</span>
               </div>
               <div class="form-group">
                 <label class="form-label" for="annSection">Target Section (optional)</label>
@@ -1151,7 +1197,7 @@
                         <div style="font-weight: 700;">${a.is_pinned ? "📌 " : ""}${escapeHtml(a.title)}</div>
                         <div class="text-muted" style="font-size: 0.74rem;">${escapeHtml(getSection(a.target_section_id)?.title || "Global")}</div>
                       </td>
-                      <td><span class="badge">${escapeHtml(a.tag || "—")}</span></td>
+                      <td><span class="badge">${escapeHtml(getOptionLabel(ALLOWED_ANNOUNCEMENT_TAGS, a.tag))}</span></td>
                       <td style="font-size: 0.78rem;">${escapeHtml(formatDate(a.published_at))}</td>
                       <td>${a.is_archived ? `<span class="badge badge-danger">Archived</span>` : a.is_published ? `<span class="badge badge-success">Live</span>` : `<span class="badge badge-warning">Draft</span>`}</td>
                       <td>
@@ -1177,10 +1223,15 @@
           e.preventDefault();
           const dtRaw = document.getElementById("annPublishedAt").value;
           const publishedAtIso = dtRaw ? new Date(dtRaw).toISOString() : new Date().toISOString();
+          const tag = document.getElementById("annTag").value.trim();
+          if (!isAllowedValue(ALLOWED_ANNOUNCEMENT_TAGS, tag)) {
+            showToast("Please select a valid Announcement Tag.", "error");
+            return;
+          }
           const payload = {
             title: document.getElementById("annTitle").value.trim(),
             body: document.getElementById("annBody").value.trim(),
-            tag: document.getElementById("annTag").value.trim() || null,
+            tag,
             target_section_id: document.getElementById("annSection").value || null,
             is_pinned: document.getElementById("annPinned").checked,
             is_published: document.getElementById("annPublished").checked,
