@@ -1,0 +1,25 @@
+{
+  "name": "ARCADYA \u2014 Civil Engineering Study Hub",
+  "short_name": "ARCADYA",
+  "description": "Civil Engineering Diploma (Sem 1\u20136), SSC JE & RRB JE Study Platform. Notes, PYQs, Syllabus & Live Updates.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07040e",
+  "theme_color": "#07040e",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
