@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#07040e">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ARCADYA — Admin Panel</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div class="brand-text">
+          <span class="brand-name">ARCADYA</span>
+          <span class="brand-tagline">Admin Control Center</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a href="index.html" class="btn btn-secondary btn-sm">Student App</a>
+        <button type="button" id="adminRefreshBtn" class="btn-icon hidden" title="Refresh data" aria-label="Refresh data">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+        <button type="button" id="signOutBtn" class="btn btn-danger btn-sm hidden">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN VIEW -->
+  <main id="authView" class="auth-wrapper">
+    <div class="auth-card glass-strong fade-up">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div>
+          <h1 style="font-size: 1.25rem; font-weight: 800;">Admin Sign In</h1>
+          <p class="text-muted" style="font-size: 0.82rem;">Authorized ARCADYA administrator only</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="form-grid">
+        <div class="form-group">
+          <label for="loginEmail" class="form-label">Admin Email</label>
+          <input type="email" id="loginEmail" class="form-input" placeholder="admin@example.com" autocomplete="email" required>
+        </div>
+        <div class="form-group">
+          <label for="loginPassword" class="form-label">Password</label>
+          <input type="password" id="loginPassword" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+        </div>
+        <div id="authError" class="badge badge-danger hidden" style="border-radius: 12px; padding: 10px 12px; font-size: 0.8rem; white-space: normal;"></div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-lg w-full">Sign In</button>
+      </form>
+
+      <p class="form-hint mt-4" style="text-align: center;">
+        Public sign-ups are disabled. Access is enforced by Supabase Auth + RLS + <span class="mono">app_admins</span>.
+      </p>
+    </div>
+  </main>
+
+  <!-- DASHBOARD VIEW -->
+  <main id="dashboardView" class="container main-content hidden" style="padding-bottom: 48px;">
+    <section class="hero-card" style="padding: 20px;">
+      <div class="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <div class="hero-eyebrow"><span class="live-dot"></span> Verified Admin Session</div>
+          <h1 style="font-size: 1.38rem; font-weight: 800; margin-top: 8px;">Manage ARCADYA Content</h1>
+          <p class="text-muted" style="font-size: 0.82rem;" id="adminEmailLabel"></p>
+        </div>
+      </div>
+      <div class="hero-stats" style="grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-top: 16px;">
+        <div class="stat-pill"><div class="stat-value" id="statSections">0</div><div class="stat-label">Sections</div></div>
+        <div class="stat-pill"><div class="stat-value" id="statSubjects">0</div><div class="stat-label">Subjects</div></div>
+        <div class="stat-pill"><div class="stat-value" id="statChapters">0</div><div class="stat-label">Chapters</div></div>
+        <div class="stat-pill"><div class="stat-value" id="statMaterials">0</div><div class="stat-label">PDFs Total</div></div>
+        <div class="stat-pill"><div class="stat-value" id="statPublished">0</div><div class="stat-label">Published</div></div>
+        <div class="stat-pill"><div class="stat-value" id="statAnnouncements">0</div><div class="stat-label">Notices</div></div>
+      </div>
+    </section>
+
+    <div class="section-block">
+      <div class="admin-tabs" role="tablist" aria-label="Admin Modules">
+        <button type="button" class="admin-tab active" data-tab="materials">Materials (PDFs)</button>
+        <button type="button" class="admin-tab" data-tab="sections">Sections</button>
+        <button type="button" class="admin-tab" data-tab="subjects">Subjects</button>
+        <button type="button" class="admin-tab" data-tab="chapters">Chapters</button>
+        <button type="button" class="admin-tab" data-tab="announcements">Announcements</button>
+      </div>
+
+      <div id="tabContent"></div>
+    </div>
+  </main>
+
+  <!-- Toast Stack -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      const CFG = window.ARCADYA_CONFIG || {};
+      const BUCKET = CFG.STORAGE_BUCKET || "study-materials";
+      const MAX_PDF_BYTES = 50 * 1024 * 1024;
+      const SIGNED_EXPIRES = Number(CFG.SIGNED_URL_EXPIRES_IN) || 3600;
+
+      let sbClient = null;
+      let currentUser = null;
+
+      const state = {
+        activeTab: "materials",
+        sections: [],
+        subjects: [],
+        chapters: [],
+        materials: [],
+        announcements: [],
+
+        // Editing pointers
+        editingMaterialId: null,
+        editingSectionId: null,
+        editingSubjectId: null,
+        editingChapterId: null,
+        editingAnnouncementId: null,
+
+        // Filters
+        materialFilter: "all", // all | published | draft | archived
+        materialSearch: "",
+      };
+
+      // DOM elements
+      const authView = document.getElementById("authView");
+      const dashboardView = document.getElementById("dashboardView");
+      const loginForm = document.getElementById("loginForm");
+      const loginEmail = document.getElementById("loginEmail");
+      const loginPassword = document.getElementById("loginPassword");
+      const loginSubmitBtn = document.getElementById("loginSubmitBtn");
+      const authError = document.getElementById("authError");
+      const signOutBtn = document.getElementById("signOutBtn");
+      const adminRefreshBtn = document.getElementById("adminRefreshBtn");
+      const adminEmailLabel = document.getElementById("adminEmailLabel");
+      const tabContent = document.getElementById("tabContent");
+      const toastContainer = document.getElementById("toastContainer");
+
+      // Utilities
+      function escapeHtml(val) {
+        if (val === null || val === undefined) return "";
+        return String(val)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function slugify(text) {
+        return String(text || "")
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 64);
+      }
+
+      function formatBytes(bytes) {
+        const n = Number(bytes);
+        if (!n || n <= 0) return "—";
+        if (n < 1024) return `${n} B`;
+        if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+        return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function formatDate(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "—";
+        return d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      }
+
+      function toDatetimeLocal(iso) {
+        const d = iso ? new Date(iso) : new Date();
+        if (Number.isNaN(d.getTime())) return "";
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function showToast(msg, type = "info") {
+        const el = document.createElement("div");
+        el.className = `toast ${type}`;
+        el.textContent = msg;
+        toastContainer.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = "0";
+          el.style.transform = "translateY(-8px)";
+          el.style.transition = "opacity 180ms ease, transform 180ms ease";
+          setTimeout(() => el.remove(), 220);
+        }, 3800);
+      }
+
+      function setAuthError(msg) {
+        if (!msg) {
+          authError.classList.add("hidden");
+          authError.textContent = "";
+          return;
+        }
+        authError.textContent = msg;
+        authError.classList.remove("hidden");
+      }
+
+      function getSection(id) { return state.sections.find((s) => s.id === id); }
+      function getSubject(id) { return state.subjects.find((s) => s.id === id); }
+      function getChapter(id) { return state.chapters.find((c) => c.id === id); }
+
+      function uniqueValues(items, key, defaults = []) {
+        const set = new Set(defaults);
+        items.forEach((item) => {
+          if (item[key]) set.add(String(item[key]));
+        });
+        return [...set];
+      }
+
+      // Supabase init & auth verification
+      function initClient() {
+        if (!window.supabase?.createClient) {
+          setAuthError("Supabase SDK failed to load. Check internet connection.");
+          return false;
+        }
+        if (!CFG.SUPABASE_URL || !CFG.SUPABASE_PUBLISHABLE_KEY) {
+          setAuthError("config.js is missing SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY.");
+          return false;
+        }
+        sbClient = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_PUBLISHABLE_KEY, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+        });
+        return true;
+      }
+
+      async function verifyAdminAccess(user) {
+        const { data, error } = await sbClient
+          .from("app_admins")
+          .select("user_id, role")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        if (error) throw error;
+        return Boolean(data && data.role === "admin");
+      }
+
+      async function enterDashboard(user) {
+        currentUser = user;
+        adminEmailLabel.textContent = user.email || user.id;
+        authView.classList.add("hidden");
+        dashboardView.classList.remove("hidden");
+        signOutBtn.classList.remove("hidden");
+        adminRefreshBtn.classList.remove("hidden");
+        await loadAllData();
+      }
+
+      function showLoginScreen() {
+        currentUser = null;
+        dashboardView.classList.add("hidden");
+        signOutBtn.classList.add("hidden");
+        adminRefreshBtn.classList.add("hidden");
+        authView.classList.remove("hidden");
+      }
+
+      async function loadAllData(showMsg = false) {
+        try {
+          const [secRes, subRes, chRes, matRes, annRes] = await Promise.all([
+            sbClient.from("sections").select("*").order("sort_order", { ascending: true }).order("title", { ascending: true }),
+            sbClient.from("subjects").select("*").order("sort_order", { ascending: true }).order("name", { ascending: true }),
+            sbClient.from("chapters").select("*").order("sort_order", { ascending: true }).order("chapter_number", { ascending: true }),
+            sbClient.from("study_materials").select("*").order("created_at", { ascending: false }),
+            sbClient.from("announcements").select("*").order("is_pinned", { ascending: false }).order("published_at", { ascending: false }),
+          ]);
+
+          const err = secRes.error || subRes.error || chRes.error || matRes.error || annRes.error;
+          if (err) throw err;
+
+          state.sections = secRes.data || [];
+          state.subjects = subRes.data || [];
+          state.chapters = chRes.data || [];
+          state.materials = matRes.data || [];
+          state.announcements = annRes.data || [];
+
+          updateStats();
+          renderActiveTab();
+          if (showMsg) showToast("All records refreshed.", "success");
+        } catch (err) {
+          console.error("[Admin load error]", err);
+          showToast(err.message || "Failed to load database tables.", "error");
+        }
+      }
+
+      function updateStats() {
+        document.getElementById("statSections").textContent = state.sections.length;
+        document.getElementById("statSubjects").textContent = state.subjects.length;
+        document.getElementById("statChapters").textContent = state.chapters.length;
+        document.getElementById("statMaterials").textContent = state.materials.length;
+        document.getElementById("statPublished").textContent = state.materials.filter((m) => m.is_published && !m.is_archived).length;
+        document.getElementById("statAnnouncements").textContent = state.announcements.length;
+      }
+
+      // Tabs rendering
+      function renderActiveTab() {
+        document.querySelectorAll(".admin-tab").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-tab") === state.activeTab);
+        });
+
+        if (state.activeTab === "materials") renderMaterialsTab();
+        else if (state.activeTab === "sections") renderSectionsTab();
+        else if (state.activeTab === "subjects") renderSubjectsTab();
+        else if (state.activeTab === "chapters") renderChaptersTab();
+        else if (state.activeTab === "announcements") renderAnnouncementsTab();
+      }
+
+      // =====================================================================
+      // TAB 1: MATERIALS (PDF Upload + Manage)
+      // =====================================================================
+      function renderMaterialsTab() {
+        const editing = state.editingMaterialId ? state.materials.find((m) => m.id === state.editingMaterialId) : null;
+        const typeSuggestions = uniqueValues(state.materials, "material_type", ["notes", "pyq", "syllabus", "formula", "handwritten", "book", "practical"]);
+
+        const sectionOptions = state.sections
+          .map((s) => `<option value="${escapeHtml(s.id)}" ${editing?.section_id === s.id ? "selected" : ""}>${escapeHtml(s.title)}</option>`)
+          .join("");
+
+        const filteredMats = state.materials.filter((m) => {
+          if (state.materialFilter === "published" && !(m.is_published && !m.is_archived)) return false;
+          if (state.materialFilter === "draft" && !(!m.is_published && !m.is_archived)) return false;
+          if (state.materialFilter === "archived" && !m.is_archived) return false;
+          if (state.materialSearch.trim()) {
+            const q = state.materialSearch.trim().toLowerCase();
+            const hay = `${m.title || ""} ${m.material_type || ""} ${getSection(m.section_id)?.title || ""} ${getSubject(m.subject_id)?.name || ""}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        tabContent.innerHTML = `
+          <div class="panel-card glass mb-4">
+            <div class="section-header">
+              <h2 class="section-title">${editing ? "Edit Study Material" : "Upload New PDF"}</h2>
+              ${editing ? `<button type="button" class="btn btn-ghost btn-sm" id="cancelMatEditBtn">Cancel Edit</button>` : ""}
+            </div>
+
+            <form id="materialForm" class="form-grid cols-2">
+              <div class="form-group">
+                <label class="form-label" for="matSection">Section *</label>
+                <select id="matSection" class="form-select" required>
+                  <option value="">Select section…</option>
+                  ${sectionOptions}
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="matSubject">Subject (optional)</label>
+                <select id="matSubject" class="form-select"><option value="">None (Section-level)</option></select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="matChapter">Chapter (optional)</label>
+                <select id="matChapter" class="form-select"><option value="">None (Subject-level)</option></select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="matType">Material Type *</label>
+                <input id="matType" list="materialTypeList" class="form-input" value="${escapeHtml(editing?.material_type || "notes")}" placeholder="notes, pyq, syllabus…" required>
+                <datalist id="materialTypeList">
+                  ${typeSuggestions.map((t) => `<option value="${escapeHtml(t)}"></option>`).join("")}
+                </datalist>
+                <span class="form-hint">Pick a suggestion or type the exact value allowed by your DB constraint.</span>
+              </div>
+
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="matTitle">Title *</label>
+                <input id="matTitle" class="form-input" value="${escapeHtml(editing?.title || "")}" placeholder="e.g., Unit 1 — Limit State Design Notes" required>
+              </div>
+
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="matDesc">Description (optional)</label>
+                <textarea id="matDesc" class="form-textarea" placeholder="Short summary of what this PDF covers…">${escapeHtml(editing?.description || "")}</textarea>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="matPages">Page Count (optional)</label>
+                <input id="matPages" type="number" min="1" class="form-input" value="${editing?.page_count ?? ""}" placeholder="e.g., 24">
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="matVersion">Version</label>
+                <input id="matVersion" type="number" min="1" class="form-input" value="${editing?.version ?? 1}">
+              </div>
+
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="matFile">${editing ? "Replace PDF File (optional, max 50 MB)" : "PDF File * (max 50 MB)"}</label>
+                <div class="dropzone" id="pdfDropzone">
+                  <input id="matFile" type="file" accept="application/pdf,.pdf" class="sr-only">
+                  <div style="font-weight: 700;">📄 Tap to choose a PDF file</div>
+                  <div class="form-hint mt-2" id="selectedFileLabel">${editing ? `Current: ${escapeHtml(editing.file_path)} (${formatBytes(editing.file_size_bytes)})` : "Only .pdf files up to 50 MB"}</div>
+                </div>
+              </div>
+
+              <div class="flex items-center flex-wrap gap-4" style="grid-column: 1 / -1;">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="matPublished" ${editing ? (editing.is_published ? "checked" : "") : "checked"}>
+                  <span>Publish immediately (visible to students)</span>
+                </label>
+              </div>
+
+              <div class="flex items-center gap-2" style="grid-column: 1 / -1;">
+                <button type="submit" id="matSubmitBtn" class="btn btn-primary">
+                  ${editing ? "Save Changes" : "Upload & Save Material"}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card glass">
+            <div class="section-header flex-wrap">
+              <h2 class="section-title">All Materials (${filteredMats.length})</h2>
+              <div class="flex items-center flex-wrap gap-2">
+                <input id="matSearchInput" class="form-input" style="min-height: 36px; width: 200px;" placeholder="Filter title/subject…" value="${escapeHtml(state.materialSearch)}">
+                <select id="matFilterSelect" class="form-select" style="min-height: 36px; width: auto;">
+                  <option value="all" ${state.materialFilter === "all" ? "selected" : ""}>All Status</option>
+                  <option value="published" ${state.materialFilter === "published" ? "selected" : ""}>Published</option>
+                  <option value="draft" ${state.materialFilter === "draft" ? "selected" : ""}>Draft</option>
+                  <option value="archived" ${state.materialFilter === "archived" ? "selected" : ""}>Archived</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Title / Location</th>
+                    <th>Type</th>
+                    <th>Size / Ver</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${
+                    filteredMats.length
+                      ? filteredMats
+                          .map((m) => {
+                            const sec = getSection(m.section_id);
+                            const sub = getSubject(m.subject_id);
+                            const ch = getChapter(m.chapter_id);
+                            const statusBadge = m.is_archived
+                              ? `<span class="badge badge-danger">Archived</span>`
+                              : m.is_published
+                              ? `<span class="badge badge-success">Published</span>`
+                              : `<span class="badge badge-warning">Draft</span>`;
+
+                            return `
+                              <tr>
+                                <td>
+                                  <div style="font-weight: 700;">${escapeHtml(m.title)}</div>
+                                  <div class="text-muted" style="font-size: 0.74rem;">
+                                    ${escapeHtml(sec?.title || "—")}${sub ? ` › ${escapeHtml(sub.name)}` : ""}${ch ? ` › Ch ${escapeHtml(ch.chapter_number || "")}` : ""}
+                                  </div>
+                                </td>
+                                <td><span class="badge">${escapeHtml(m.material_type || "—")}</span></td>
+                                <td>${escapeHtml(formatBytes(m.file_size_bytes))} <span class="text-muted">· v${escapeHtml(m.version || 1)}</span></td>
+                                <td>${statusBadge}</td>
+                                <td>
+                                  <div class="flex items-center flex-wrap gap-1">
+                                    <button type="button" class="btn btn-ghost btn-sm" data-mat-act="preview" data-id="${escapeHtml(m.id)}">View</button>
+                                    <button type="button" class="btn btn-secondary btn-sm" data-mat-act="edit" data-id="${escapeHtml(m.id)}">Edit</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" data-mat-act="toggle-pub" data-id="${escapeHtml(m.id)}">${m.is_published ? "Unpublish" : "Publish"}</button>
+                                    <button type="button" class="btn btn-ghost btn-sm" data-mat-act="toggle-arch" data-id="${escapeHtml(m.id)}">${m.is_archived ? "Restore" : "Archive"}</button>
+                                    <button type="button" class="btn btn-danger btn-sm" data-mat-act="delete" data-id="${escapeHtml(m.id)}">Del</button>
+                                  </div>
+                                </td>
+                              </tr>
+                            `;
+                          })
+                          .join("")
+                      : `<tr><td colspan="5" style="text-align: center; padding: 28px;" class="text-muted">No materials found.</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        // Cascading dropdown population
+        const secSel = document.getElementById("matSection");
+        const subSel = document.getElementById("matSubject");
+        const chSel = document.getElementById("matChapter");
+
+        function fillSubjects(selectedSubId = "") {
+          const secId = secSel.value;
+          const subs = state.subjects.filter((s) => s.section_id === secId);
+          subSel.innerHTML = `<option value="">None (Section-level)</option>` +
+            subs.map((s) => `<option value="${escapeHtml(s.id)}" ${s.id === selectedSubId ? "selected" : ""}>${escapeHtml(s.code ? `${s.code} — ${s.name}` : s.name)}</option>`).join("");
+          fillChapters(editing?.chapter_id || "");
+        }
+
+        function fillChapters(selectedChId = "") {
+          const subId = subSel.value;
+          const chs = state.chapters.filter((c) => c.subject_id === subId);
+          chSel.innerHTML = `<option value="">None (Subject-level)</option>` +
+            chs.map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === selectedChId ? "selected" : ""}>${c.chapter_number ? `Ch ${escapeHtml(c.chapter_number)}: ` : ""}${escapeHtml(c.title)}</option>`).join("");
+        }
+
+        fillSubjects(editing?.subject_id || "");
+        secSel.addEventListener("change", () => fillSubjects(""));
+        subSel.addEventListener("change", () => fillChapters(""));
+
+        // Dropzone click & display
+        const dropzone = document.getElementById("pdfDropzone");
+        const fileInput = document.getElementById("matFile");
+        const fileLabel = document.getElementById("selectedFileLabel");
+        dropzone.addEventListener("click", () => fileInput.click());
+        fileInput.addEventListener("change", () => {
+          const f = fileInput.files?.[0];
+          fileLabel.textContent = f ? `Selected: ${f.name} (${formatBytes(f.size)})` : "Only .pdf files up to 50 MB";
+        });
+
+        const cancelBtn = document.getElementById("cancelMatEditBtn");
+        if (cancelBtn) cancelBtn.addEventListener("click", () => { state.editingMaterialId = null; renderMaterialsTab(); });
+
+        document.getElementById("matFilterSelect").addEventListener("change", (e) => {
+          state.materialFilter = e.target.value;
+          renderMaterialsTab();
+        });
+        document.getElementById("matSearchInput").addEventListener("input", (e) => {
+          state.materialSearch = e.target.value;
+          const pos = e.target.selectionStart;
+          renderMaterialsTab();
+          const newInput = document.getElementById("matSearchInput");
+          if (newInput) { newInput.focus(); newInput.setSelectionRange(pos, pos); }
+        });
+
+        // Submit upload / edit
+        document.getElementById("materialForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const submitBtn = document.getElementById("matSubmitBtn");
+          const file = fileInput.files?.[0] || null;
+
+          if (!editing && !file) {
+            showToast("Please choose a PDF file to upload.", "warning");
+            return;
+          }
+          if (file) {
+            const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+            if (!isPdf) {
+              showToast("Only PDF files (.pdf) are allowed.", "error");
+              return;
+            }
+            if (file.size > MAX_PDF_BYTES) {
+              showToast("PDF exceeds the 50 MB storage limit.", "error");
+              return;
+            }
+          }
+
+          submitBtn.disabled = true;
+          submitBtn.textContent = file ? "Uploading PDF…" : "Saving…";
+          let newlyUploadedPath = null;
+
+          try {
+            const sectionId = secSel.value;
+            const subjectId = subSel.value || null;
+            const chapterId = chSel.value || null;
+            const materialType = document.getElementById("matType").value.trim();
+            const title = document.getElementById("matTitle").value.trim();
+            const description = document.getElementById("matDesc").value.trim() || null;
+            const pageCountRaw = document.getElementById("matPages").value.trim();
+            const pageCount = pageCountRaw ? Number(pageCountRaw) : null;
+            const version = Math.max(1, Number(document.getElementById("matVersion").value) || 1);
+            const isPublished = document.getElementById("matPublished").checked;
+
+            let filePath = editing?.file_path || null;
+            let fileSizeBytes = editing?.file_size_bytes || null;
+            let mimeType = editing?.mime_type || "application/pdf";
+
+            if (file) {
+              const secObj = getSection(sectionId);
+              const subObj = getSubject(subjectId);
+              const folderA = slugify(secObj?.slug || secObj?.title || "general") || "general";
+              const folderB = slugify(subObj?.code || subObj?.name || "general") || "general";
+              const baseName = slugify(file.name.replace(/\.pdf$/i, "") || title) || "document";
+              newlyUploadedPath = `${folderA}/${folderB}/${Date.now()}-${baseName}.pdf`;
+
+              const { error: uploadErr } = await sbClient.storage
+                .from(BUCKET)
+                .upload(newlyUploadedPath, file, {
+                  contentType: "application/pdf",
+                  upsert: false,
+                });
+              if (uploadErr) throw uploadErr;
+
+              filePath = newlyUploadedPath;
+              fileSizeBytes = file.size;
+              mimeType = "application/pdf";
+            }
+
+            if (editing) {
+              const oldPath = editing.file_path;
+              const { error: updErr } = await sbClient
+                .from("study_materials")
+                .update({
+                  section_id: sectionId,
+                  subject_id: subjectId,
+                  chapter_id: chapterId,
+                  material_type: materialType,
+                  title,
+                  description,
+                  file_path: filePath,
+                  file_size_bytes: fileSizeBytes,
+                  page_count: pageCount,
+                  mime_type: mimeType,
+                  version,
+                  is_published: isPublished,
+                })
+                .eq("id", editing.id);
+
+              if (updErr) {
+                if (newlyUploadedPath) await sbClient.storage.from(BUCKET).remove([newlyUploadedPath]);
+                throw updErr;
+              }
+              if (newlyUploadedPath && oldPath && oldPath !== newlyUploadedPath) {
+                await sbClient.storage.from(BUCKET).remove([oldPath]);
+              }
+              state.editingMaterialId = null;
+              showToast("Material updated!", "success");
+            } else {
+              const { error: insErr } = await sbClient.from("study_materials").insert({
+                section_id: sectionId,
+                subject_id: subjectId,
+                chapter_id: chapterId,
+                material_type: materialType,
+                title,
+                description,
+                file_path: filePath,
+                file_size_bytes: fileSizeBytes,
+                page_count: pageCount,
+                mime_type: mimeType,
+                version,
+                is_published: isPublished,
+                is_archived: false,
+                archived_at: null,
+                uploaded_by: currentUser.id,
+              });
+
+              if (insErr) {
+                // Clean up orphaned file immediately if DB insert failed (e.g. CHECK constraint)
+                if (newlyUploadedPath) await sbClient.storage.from(BUCKET).remove([newlyUploadedPath]);
+                throw insErr;
+              }
+              showToast("PDF uploaded & published!", "success");
+            }
+
+            await loadAllData(false);
+          } catch (err) {
+            console.error("[Material save error]", err);
+            showToast(err.message || "Failed to save material.", "error");
+            submitBtn.disabled = false;
+            submitBtn.textContent = editing ? "Save Changes" : "Upload & Save Material";
+          }
+        });
+
+        // Table action buttons
+        tabContent.querySelectorAll("[data-mat-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.getAttribute("data-mat-act");
+            const id = btn.getAttribute("data-id");
+            const m = state.materials.find((x) => x.id === id);
+            if (!m) return;
+
+            try {
+              if (act === "edit") {
+                state.editingMaterialId = id;
+                renderMaterialsTab();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              } else if (act === "preview") {
+                const { data, error } = await sbClient.storage.from(BUCKET).createSignedUrl(m.file_path, SIGNED_EXPIRES);
+                if (error) throw error;
+                window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+              } else if (act === "toggle-pub") {
+                const { error } = await sbClient.from("study_materials").update({ is_published: !m.is_published }).eq("id", id);
+                if (error) throw error;
+                showToast(m.is_published ? "Moved to Draft." : "Published live!", "success");
+                await loadAllData(false);
+              } else if (act === "toggle-arch") {
+                const nextArch = !m.is_archived;
+                const { error } = await sbClient
+                  .from("study_materials")
+                  .update({ is_archived: nextArch, archived_at: nextArch ? new Date().toISOString() : null })
+                  .eq("id", id);
+                if (error) throw error;
+                showToast(nextArch ? "Archived." : "Restored from archive.", "success");
+                await loadAllData(false);
+              } else if (act === "delete") {
+                if (!confirm(`Permanently delete "${m.title}" and its PDF from storage?`)) return;
+                if (m.file_path) {
+                  const { error: remErr } = await sbClient.storage.from(BUCKET).remove([m.file_path]);
+                  if (remErr) console.warn("Storage remove warning:", remErr);
+                }
+                const { error } = await sbClient.from("study_materials").delete().eq("id", id);
+                if (error) throw error;
+                showToast("Deleted permanently.", "success");
+                await loadAllData(false);
+              }
+            } catch (err) {
+              showToast(err.message || "Action failed.", "error");
+            }
+          });
+        });
+      }
+
+      // =====================================================================
+      // TAB 2: SECTIONS
+      // =====================================================================
+      function renderSectionsTab() {
+        const editing = state.editingSectionId ? getSection(state.editingSectionId) : null;
+        const catSuggestions = uniqueValues(state.sections, "category", ["diploma", "competitive", "exam"]);
+
+        tabContent.innerHTML = `
+          <div class="panel-card glass mb-4">
+            <div class="section-header">
+              <h2 class="section-title">${editing ? "Edit Section" : "Add New Section"}</h2>
+              ${editing ? `<button type="button" class="btn btn-ghost btn-sm" id="cancelSecEditBtn">Cancel</button>` : ""}
+            </div>
+            <form id="sectionForm" class="form-grid cols-2">
+              <div class="form-group">
+                <label class="form-label" for="secTitle">Title *</label>
+                <input id="secTitle" class="form-input" value="${escapeHtml(editing?.title || "")}" placeholder="e.g., Semester 5" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="secSlug">Slug *</label>
+                <input id="secSlug" class="form-input mono" value="${escapeHtml(editing?.slug || "")}" placeholder="e.g., sem-5" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="secCategory">Category *</label>
+                <input id="secCategory" list="secCatList" class="form-input" value="${escapeHtml(editing?.category || "diploma")}" required>
+                <datalist id="secCatList">${catSuggestions.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("")}</datalist>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="secSort">Sort Order</label>
+                <input id="secSort" type="number" class="form-input" value="${editing?.sort_order ?? (state.sections.length + 1)}">
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="secActive" ${editing ? (editing.is_active ? "checked" : "") : "checked"}>
+                <span>Active (visible to students)</span>
+              </label>
+              <div>
+                <button type="submit" class="btn btn-primary">${editing ? "Save Section" : "Add Section"}</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card glass">
+            <h2 class="section-title mb-4">All Sections (${state.sections.length})</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Order</th><th>Title / Slug</th><th>Category</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  ${state.sections
+                    .map((s) => `
+                      <tr>
+                        <td>${escapeHtml(s.sort_order)}</td>
+                        <td><div style="font-weight: 700;">${escapeHtml(s.title)}</div><div class="text-muted mono" style="font-size: 0.74rem;">${escapeHtml(s.slug)}</div></td>
+                        <td><span class="badge">${escapeHtml(s.category || "—")}</span></td>
+                        <td>${s.is_active ? `<span class="badge badge-success">Active</span>` : `<span class="badge badge-warning">Hidden</span>`}</td>
+                        <td>
+                          <div class="flex gap-1">
+                            <button type="button" class="btn btn-secondary btn-sm" data-sec-act="edit" data-id="${escapeHtml(s.id)}">Edit</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-sec-act="toggle" data-id="${escapeHtml(s.id)}">${s.is_active ? "Hide" : "Show"}</button>
+                            <button type="button" class="btn btn-danger btn-sm" data-sec-act="delete" data-id="${escapeHtml(s.id)}">Del</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `)
+                    .join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const titleInput = document.getElementById("secTitle");
+        const slugInput = document.getElementById("secSlug");
+        if (!editing) {
+          titleInput.addEventListener("input", () => {
+            if (!slugInput.dataset.touched) slugInput.value = slugify(titleInput.value);
+          });
+          slugInput.addEventListener("input", () => { slugInput.dataset.touched = "1"; });
+        }
+        const cancelBtn = document.getElementById("cancelSecEditBtn");
+        if (cancelBtn) cancelBtn.addEventListener("click", () => { state.editingSectionId = null; renderSectionsTab(); });
+
+        document.getElementById("sectionForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const payload = {
+            title: titleInput.value.trim(),
+            slug: slugify(slugInput.value),
+            category: document.getElementById("secCategory").value.trim(),
+            sort_order: Number(document.getElementById("secSort").value) || 0,
+            is_active: document.getElementById("secActive").checked,
+          };
+          try {
+            const { error } = editing
+              ? await sbClient.from("sections").update(payload).eq("id", editing.id)
+              : await sbClient.from("sections").insert(payload);
+            if (error) throw error;
+            state.editingSectionId = null;
+            showToast(editing ? "Section updated!" : "Section added!", "success");
+            await loadAllData(false);
+          } catch (err) {
+            showToast(err.message || "Failed to save section.", "error");
+          }
+        });
+
+        tabContent.querySelectorAll("[data-sec-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.getAttribute("data-sec-act");
+            const id = btn.getAttribute("data-id");
+            const s = getSection(id);
+            if (!s) return;
+            try {
+              if (act === "edit") { state.editingSectionId = id; renderSectionsTab(); }
+              else if (act === "toggle") {
+                const { error } = await sbClient.from("sections").update({ is_active: !s.is_active }).eq("id", id);
+                if (error) throw error;
+                await loadAllData(false);
+              } else if (act === "delete") {
+                if (!confirm(`Delete section "${s.title}"? Linked subjects/materials may block or cascade depending on DB rules.`)) return;
+                const { error } = await sbClient.from("sections").delete().eq("id", id);
+                if (error) throw error;
+                showToast("Section deleted.", "success");
+                await loadAllData(false);
+              }
+            } catch (err) { showToast(err.message, "error"); }
+          });
+        });
+      }
+
+      // =====================================================================
+      // TAB 3: SUBJECTS
+      // =====================================================================
+      function renderSubjectsTab() {
+        const editing = state.editingSubjectId ? getSubject(state.editingSubjectId) : null;
+        tabContent.innerHTML = `
+          <div class="panel-card glass mb-4">
+            <div class="section-header">
+              <h2 class="section-title">${editing ? "Edit Subject" : "Add New Subject"}</h2>
+              ${editing ? `<button type="button" class="btn btn-ghost btn-sm" id="cancelSubEditBtn">Cancel</button>` : ""}
+            </div>
+            <form id="subjectForm" class="form-grid cols-2">
+              <div class="form-group">
+                <label class="form-label" for="subSection">Section *</label>
+                <select id="subSection" class="form-select" required>
+                  <option value="">Select section…</option>
+                  ${state.sections.map((s) => `<option value="${escapeHtml(s.id)}" ${editing?.section_id === s.id ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="subCode">Subject Code (optional)</label>
+                <input id="subCode" class="form-input mono" value="${escapeHtml(editing?.code || "")}" placeholder="e.g., 2015501">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="subName">Subject Name *</label>
+                <input id="subName" class="form-input" value="${escapeHtml(editing?.name || "")}" placeholder="e.g., Reinforced Cement Concrete" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="subSort">Sort Order</label>
+                <input id="subSort" type="number" class="form-input" value="${editing?.sort_order ?? 1}">
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="subActive" ${editing ? (editing.is_active ? "checked" : "") : "checked"}>
+                <span>Active</span>
+              </label>
+              <div>
+                <button type="submit" class="btn btn-primary">${editing ? "Save Subject" : "Add Subject"}</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card glass">
+            <h2 class="section-title mb-4">All Subjects (${state.subjects.length})</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Section</th><th>Subject</th><th>Code</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  ${state.subjects.length ? state.subjects.map((sub) => `
+                    <tr>
+                      <td>${escapeHtml(getSection(sub.section_id)?.title || "—")}</td>
+                      <td style="font-weight: 700;">${escapeHtml(sub.name)}</td>
+                      <td class="mono">${escapeHtml(sub.code || "—")}</td>
+                      <td>${sub.is_active ? `<span class="badge badge-success">Active</span>` : `<span class="badge badge-warning">Hidden</span>`}</td>
+                      <td>
+                        <div class="flex gap-1">
+                          <button type="button" class="btn btn-secondary btn-sm" data-sub-act="edit" data-id="${escapeHtml(sub.id)}">Edit</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-sub-act="toggle" data-id="${escapeHtml(sub.id)}">${sub.is_active ? "Hide" : "Show"}</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-sub-act="delete" data-id="${escapeHtml(sub.id)}">Del</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="5" style="text-align: center; padding: 24px;" class="text-muted">No subjects yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const cancelBtn = document.getElementById("cancelSubEditBtn");
+        if (cancelBtn) cancelBtn.addEventListener("click", () => { state.editingSubjectId = null; renderSubjectsTab(); });
+
+        document.getElementById("subjectForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const payload = {
+            section_id: document.getElementById("subSection").value,
+            code: document.getElementById("subCode").value.trim() || null,
+            name: document.getElementById("subName").value.trim(),
+            sort_order: Number(document.getElementById("subSort").value) || 0,
+            is_active: document.getElementById("subActive").checked,
+          };
+          try {
+            const { error } = editing
+              ? await sbClient.from("subjects").update(payload).eq("id", editing.id)
+              : await sbClient.from("subjects").insert(payload);
+            if (error) throw error;
+            state.editingSubjectId = null;
+            showToast(editing ? "Subject updated!" : "Subject added!", "success");
+            await loadAllData(false);
+          } catch (err) { showToast(err.message, "error"); }
+        });
+
+        tabContent.querySelectorAll("[data-sub-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.getAttribute("data-sub-act");
+            const id = btn.getAttribute("data-id");
+            const sub = getSubject(id);
+            if (!sub) return;
+            try {
+              if (act === "edit") { state.editingSubjectId = id; renderSubjectsTab(); }
+              else if (act === "toggle") {
+                const { error } = await sbClient.from("subjects").update({ is_active: !sub.is_active }).eq("id", id);
+                if (error) throw error;
+                await loadAllData(false);
+              } else if (act === "delete") {
+                if (!confirm(`Delete subject "${sub.name}"?`)) return;
+                const { error } = await sbClient.from("subjects").delete().eq("id", id);
+                if (error) throw error;
+                showToast("Subject deleted.", "success");
+                await loadAllData(false);
+              }
+            } catch (err) { showToast(err.message, "error"); }
+          });
+        });
+      }
+
+      // =====================================================================
+      // TAB 4: CHAPTERS
+      // =====================================================================
+      function renderChaptersTab() {
+        const editing = state.editingChapterId ? getChapter(state.editingChapterId) : null;
+        tabContent.innerHTML = `
+          <div class="panel-card glass mb-4">
+            <div class="section-header">
+              <h2 class="section-title">${editing ? "Edit Chapter" : "Add New Chapter"}</h2>
+              ${editing ? `<button type="button" class="btn btn-ghost btn-sm" id="cancelChEditBtn">Cancel</button>` : ""}
+            </div>
+            <form id="chapterForm" class="form-grid cols-2">
+              <div class="form-group">
+                <label class="form-label" for="chSubject">Subject *</label>
+                <select id="chSubject" class="form-select" required>
+                  <option value="">Select subject…</option>
+                  ${state.subjects.map((sub) => `<option value="${escapeHtml(sub.id)}" ${editing?.subject_id === sub.id ? "selected" : ""}>${escapeHtml(getSection(sub.section_id)?.title || "")} › ${escapeHtml(sub.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="chNum">Chapter Number</label>
+                <input id="chNum" type="number" min="1" class="form-input" value="${editing?.chapter_number ?? 1}">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="chTitle">Chapter Title *</label>
+                <input id="chTitle" class="form-input" value="${escapeHtml(editing?.title || "")}" placeholder="e.g., Shear, Bond and Development Length" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="chSort">Sort Order</label>
+                <input id="chSort" type="number" class="form-input" value="${editing?.sort_order ?? 1}">
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chActive" ${editing ? (editing.is_active ? "checked" : "") : "checked"}>
+                <span>Active</span>
+              </label>
+              <div>
+                <button type="submit" class="btn btn-primary">${editing ? "Save Chapter" : "Add Chapter"}</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card glass">
+            <h2 class="section-title mb-4">All Chapters (${state.chapters.length})</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Subject</th><th>Ch #</th><th>Title</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  ${state.chapters.length ? state.chapters.map((ch) => {
+                    const sub = getSubject(ch.subject_id);
+                    return `
+                      <tr>
+                        <td>${escapeHtml(sub?.name || "—")}<div class="text-muted" style="font-size: 0.72rem;">${escapeHtml(getSection(sub?.section_id)?.title || "")}</div></td>
+                        <td>${escapeHtml(ch.chapter_number ?? "—")}</td>
+                        <td style="font-weight: 700;">${escapeHtml(ch.title)}</td>
+                        <td>${ch.is_active ? `<span class="badge badge-success">Active</span>` : `<span class="badge badge-warning">Hidden</span>`}</td>
+                        <td>
+                          <div class="flex gap-1">
+                            <button type="button" class="btn btn-secondary btn-sm" data-ch-act="edit" data-id="${escapeHtml(ch.id)}">Edit</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-ch-act="toggle" data-id="${escapeHtml(ch.id)}">${ch.is_active ? "Hide" : "Show"}</button>
+                            <button type="button" class="btn btn-danger btn-sm" data-ch-act="delete" data-id="${escapeHtml(ch.id)}">Del</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("") : `<tr><td colspan="5" style="text-align: center; padding: 24px;" class="text-muted">No chapters yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const cancelBtn = document.getElementById("cancelChEditBtn");
+        if (cancelBtn) cancelBtn.addEventListener("click", () => { state.editingChapterId = null; renderChaptersTab(); });
+
+        document.getElementById("chapterForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const numRaw = document.getElementById("chNum").value.trim();
+          const payload = {
+            subject_id: document.getElementById("chSubject").value,
+            chapter_number: numRaw ? Number(numRaw) : null,
+            title: document.getElementById("chTitle").value.trim(),
+            sort_order: Number(document.getElementById("chSort").value) || 0,
+            is_active: document.getElementById("chActive").checked,
+          };
+          try {
+            const { error } = editing
+              ? await sbClient.from("chapters").update(payload).eq("id", editing.id)
+              : await sbClient.from("chapters").insert(payload);
+            if (error) throw error;
+            state.editingChapterId = null;
+            showToast(editing ? "Chapter updated!" : "Chapter added!", "success");
+            await loadAllData(false);
+          } catch (err) { showToast(err.message, "error"); }
+        });
+
+        tabContent.querySelectorAll("[data-ch-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.getAttribute("data-ch-act");
+            const id = btn.getAttribute("data-id");
+            const ch = getChapter(id);
+            if (!ch) return;
+            try {
+              if (act === "edit") { state.editingChapterId = id; renderChaptersTab(); }
+              else if (act === "toggle") {
+                const { error } = await sbClient.from("chapters").update({ is_active: !ch.is_active }).eq("id", id);
+                if (error) throw error;
+                await loadAllData(false);
+              } else if (act === "delete") {
+                if (!confirm(`Delete chapter "${ch.title}"?`)) return;
+                const { error } = await sbClient.from("chapters").delete().eq("id", id);
+                if (error) throw error;
+                showToast("Chapter deleted.", "success");
+                await loadAllData(false);
+              }
+            } catch (err) { showToast(err.message, "error"); }
+          });
+        });
+      }
+
+      // =====================================================================
+      // TAB 5: ANNOUNCEMENTS
+      // =====================================================================
+      function renderAnnouncementsTab() {
+        const editing = state.editingAnnouncementId
+          ? state.announcements.find((a) => a.id === state.editingAnnouncementId)
+          : null;
+        const tagSuggestions = uniqueValues(state.announcements, "tag", ["general", "important", "exam", "update", "new"]);
+
+        tabContent.innerHTML = `
+          <div class="panel-card glass mb-4">
+            <div class="section-header">
+              <h2 class="section-title">${editing ? "Edit Announcement" : "Post New Announcement"}</h2>
+              ${editing ? `<button type="button" class="btn btn-ghost btn-sm" id="cancelAnnEditBtn">Cancel</button>` : ""}
+            </div>
+            <form id="annForm" class="form-grid cols-2">
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="annTitle">Headline *</label>
+                <input id="annTitle" class="form-input" value="${escapeHtml(editing?.title || "")}" placeholder="e.g., SSC JE 2027 Short Notes Uploaded!" required>
+              </div>
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label" for="annBody">Message Body *</label>
+                <textarea id="annBody" class="form-textarea" placeholder="Write the full announcement details…" required>${escapeHtml(editing?.body || "")}</textarea>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="annTag">Tag</label>
+                <input id="annTag" list="annTagList" class="form-input" value="${escapeHtml(editing?.tag || "general")}">
+                <datalist id="annTagList">${tagSuggestions.map((t) => `<option value="${escapeHtml(t)}"></option>`).join("")}</datalist>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="annSection">Target Section (optional)</label>
+                <select id="annSection" class="form-select">
+                  <option value="">All Students (Global)</option>
+                  ${state.sections.map((s) => `<option value="${escapeHtml(s.id)}" ${editing?.target_section_id === s.id ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="annPublishedAt">Publish Time</label>
+                <input id="annPublishedAt" type="datetime-local" class="form-input" value="${toDatetimeLocal(editing?.published_at)}">
+              </div>
+              <div class="flex items-center flex-wrap gap-4" style="align-self: end; padding-bottom: 10px;">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="annPinned" ${editing?.is_pinned ? "checked" : ""}>
+                  <span>Pinned</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="annPublished" ${editing ? (editing.is_published ? "checked" : "") : "checked"}>
+                  <span>Published</span>
+                </label>
+              </div>
+              <div style="grid-column: 1 / -1;">
+                <button type="submit" class="btn btn-primary">${editing ? "Save Announcement" : "Post Announcement"}</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel-card glass">
+            <h2 class="section-title mb-4">All Announcements (${state.announcements.length})</h2>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Title</th><th>Tag</th><th>Publish At</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  ${state.announcements.length ? state.announcements.map((a) => `
+                    <tr>
+                      <td>
+                        <div style="font-weight: 700;">${a.is_pinned ? "📌 " : ""}${escapeHtml(a.title)}</div>
+                        <div class="text-muted" style="font-size: 0.74rem;">${escapeHtml(getSection(a.target_section_id)?.title || "Global")}</div>
+                      </td>
+                      <td><span class="badge">${escapeHtml(a.tag || "—")}</span></td>
+                      <td style="font-size: 0.78rem;">${escapeHtml(formatDate(a.published_at))}</td>
+                      <td>${a.is_archived ? `<span class="badge badge-danger">Archived</span>` : a.is_published ? `<span class="badge badge-success">Live</span>` : `<span class="badge badge-warning">Draft</span>`}</td>
+                      <td>
+                        <div class="flex flex-wrap gap-1">
+                          <button type="button" class="btn btn-secondary btn-sm" data-ann-act="edit" data-id="${escapeHtml(a.id)}">Edit</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-ann-act="pin" data-id="${escapeHtml(a.id)}">${a.is_pinned ? "Unpin" : "Pin"}</button>
+                          <button type="button" class="btn btn-ghost btn-sm" data-ann-act="arch" data-id="${escapeHtml(a.id)}">${a.is_archived ? "Restore" : "Archive"}</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-ann-act="delete" data-id="${escapeHtml(a.id)}">Del</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="5" style="text-align: center; padding: 24px;" class="text-muted">No announcements posted yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const cancelBtn = document.getElementById("cancelAnnEditBtn");
+        if (cancelBtn) cancelBtn.addEventListener("click", () => { state.editingAnnouncementId = null; renderAnnouncementsTab(); });
+
+        document.getElementById("annForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const dtRaw = document.getElementById("annPublishedAt").value;
+          const publishedAtIso = dtRaw ? new Date(dtRaw).toISOString() : new Date().toISOString();
+          const payload = {
+            title: document.getElementById("annTitle").value.trim(),
+            body: document.getElementById("annBody").value.trim(),
+            tag: document.getElementById("annTag").value.trim() || null,
+            target_section_id: document.getElementById("annSection").value || null,
+            is_pinned: document.getElementById("annPinned").checked,
+            is_published: document.getElementById("annPublished").checked,
+            published_at: publishedAtIso,
+          };
+          try {
+            const { error } = editing
+              ? await sbClient.from("announcements").update(payload).eq("id", editing.id)
+              : await sbClient.from("announcements").insert({ ...payload, is_archived: false, created_by: currentUser.id });
+            if (error) throw error;
+            state.editingAnnouncementId = null;
+            showToast(editing ? "Announcement updated!" : "Announcement posted!", "success");
+            await loadAllData(false);
+          } catch (err) { showToast(err.message, "error"); }
+        });
+
+        tabContent.querySelectorAll("[data-ann-act]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const act = btn.getAttribute("data-ann-act");
+            const id = btn.getAttribute("data-id");
+            const a = state.announcements.find((x) => x.id === id);
+            if (!a) return;
+            try {
+              if (act === "edit") { state.editingAnnouncementId = id; renderAnnouncementsTab(); }
+              else if (act === "pin") {
+                const { error } = await sbClient.from("announcements").update({ is_pinned: !a.is_pinned }).eq("id", id);
+                if (error) throw error;
+                await loadAllData(false);
+              } else if (act === "arch") {
+                const { error } = await sbClient.from("announcements").update({ is_archived: !a.is_archived }).eq("id", id);
+                if (error) throw error;
+                await loadAllData(false);
+              } else if (act === "delete") {
+                if (!confirm(`Delete announcement "${a.title}"?`)) return;
+                const { error } = await sbClient.from("announcements").delete().eq("id", id);
+                if (error) throw error;
+                showToast("Announcement deleted.", "success");
+                await loadAllData(false);
+              }
+            } catch (err) { showToast(err.message, "error"); }
+          });
+        });
+      }
+
+      // Event listeners
+      loginForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        setAuthError("");
+        loginSubmitBtn.disabled = true;
+        loginSubmitBtn.textContent = "Verifying…";
+
+        try {
+          const email = loginEmail.value.trim();
+          const password = loginPassword.value;
+          const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+
+          const isAdmin = await verifyAdminAccess(data.user);
+          if (!isAdmin) {
+            await sbClient.auth.signOut();
+            throw new Error("Access denied: this account is not registered in app_admins.");
+          }
+          loginPassword.value = "";
+          await enterDashboard(data.user);
+        } catch (err) {
+          setAuthError(err.message || "Sign in failed.");
+        } finally {
+          loginSubmitBtn.disabled = false;
+          loginSubmitBtn.textContent = "Sign In";
+        }
+      });
+
+      signOutBtn.addEventListener("click", async () => {
+        await sbClient.auth.signOut();
+        showLoginScreen();
+        showToast("Signed out safely.", "info");
+      });
+
+      adminRefreshBtn.addEventListener("click", () => loadAllData(true));
+
+      document.querySelectorAll(".admin-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeTab = btn.getAttribute("data-tab");
+          renderActiveTab();
+        });
+      });
+
+      // Boot
+      async function boot() {
+        if (!initClient()) return;
+        const { data } = await sbClient.auth.getSession();
+        if (data?.session?.user) {
+          try {
+            const ok = await verifyAdminAccess(data.session.user);
+            if (ok) {
+              await enterDashboard(data.session.user);
+              return;
+            }
+          } catch (err) {
+            console.warn("Session admin check failed:", err);
+          }
+          await sbClient.auth.signOut();
+        }
+        showLoginScreen();
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#07040e">
+  <meta name="description" content="ARCADYA — Civil Engineering Diploma (Sem 1–6), SSC JE & RRB JE Study Platform. Notes, PYQs, Formula Sheets, Syllabus & Updates.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ARCADYA">
+  <title>ARCADYA — Civil Engineering Study Hub</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Sticky Top Header -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#home" class="brand" data-nav="home" aria-label="ARCADYA Home">
+        <div class="brand-mark" aria-hidden="true">A</div>
+        <div class="brand-text">
+          <span class="brand-name" id="brandName">ARCADYA</span>
+          <span class="brand-tagline" id="brandTagline">Civil Engineering Study Hub</span>
+        </div>
+      </a>
+
+      <nav class="topbar-nav" aria-label="Primary Navigation">
+        <button type="button" class="topbar-link active" data-nav="home">Home</button>
+        <button type="button" class="topbar-link" data-nav="explore">Library</button>
+        <button type="button" class="topbar-link" data-nav="notices">Notices</button>
+        <button type="button" class="topbar-link" data-nav="saved">Saved</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn-icon" id="refreshBtn" title="Refresh data" aria-label="Refresh data">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+        <a href="admin.html" id="adminLink" class="btn btn-secondary btn-sm" title="Admin Panel" aria-label="Open Admin Panel">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <span>Admin</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="container main-content" id="appRoot">
+    <!-- Loading skeleton shown before first fetch completes -->
+    <div id="initialLoader">
+      <div class="hero-card">
+        <div class="hero-eyebrow"><span class="live-dot"></span> Connecting to ARCADYA Cloud</div>
+        <h1 class="hero-title">Loading your <span class="text-gradient">Civil Engineering</span> hub…</h1>
+        <p class="hero-subtitle">Fetching semesters, subjects, notes, and live announcements.</p>
+      </div>
+      <div class="section-block grid-sections">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Mobile / Tablet Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="Bottom Navigation">
+    <button type="button" class="bottom-nav-item active" data-nav="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5 12 3l9 7.5"/>
+        <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+      </svg>
+      <span>Home</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-nav="explore">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+      </svg>
+      <span>Library</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-nav="notices">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      </svg>
+      <span>Notices</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-nav="saved">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span>Saved</span>
+    </button>
+  </nav>
+
+  <!-- In-App PDF Viewer Modal -->
+  <div id="pdfModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
+    <div class="modal-panel glass-strong">
+      <div class="modal-header">
+        <div style="min-width: 0; flex: 1;">
+          <h2 class="modal-title" id="pdfModalTitle">Document Viewer</h2>
+          <div class="text-muted" id="pdfModalMeta" style="font-size: 0.75rem; margin-top: 2px;"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <a id="pdfOpenTabBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open Tab</a>
+          <button type="button" id="pdfDownloadBtn" class="btn btn-primary btn-sm">Download</button>
+          <button type="button" id="pdfCloseBtn" class="btn-icon" aria-label="Close viewer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18"/><path d="M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding: 12px;">
+        <div id="pdfLoader" class="state-box" style="min-height: 240px; justify-content: center;">
+          <div class="spinner"></div>
+          <div class="state-title">Generating secure PDF link…</div>
+          <div class="state-desc">Private storage access verified via Supabase.</div>
+        </div>
+        <iframe id="pdfFrame" class="pdf-frame hidden" title="PDF Preview"></iframe>
+        <p id="pdfTip" class="form-hint hidden mt-2" style="text-align: center;">
+          On iPad / mobile browsers, if multi-page scrolling feels limited inside the preview box, tap <strong>Open Tab</strong> or <strong>Download</strong> above.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- Dependencies: Supabase v2 CDN -> Config -> App Logic -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
