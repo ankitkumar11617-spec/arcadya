@@ -1391,3 +1391,306 @@ ul, ol {
     gap: 16px;
   }
 }
+/* ============================================================================
+   ARCADYA — Next-Level Motion & Micro-Interactions Pack (GPU-Accelerated)
+   Smooth 60fps transforms, staggered reveals, shimmer, aurora & glass glow
+   ============================================================================ */
+
+@keyframes auroraDrift {
+  0% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: hue-rotate(14deg);
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: hue-rotate(0deg);
+  }
+}
+
+@keyframes brandGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(168, 85, 247, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transform: translateZ(0) scale(1);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(192, 132, 252, 0.65), 0 0 48px rgba(99, 102, 241, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transform: translateZ(0) scale(1.03);
+  }
+}
+
+@keyframes livePing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.75);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(52, 211, 153, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+  }
+}
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.97);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes sheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+@keyframes modalPopIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes backdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes floatSubtle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes spinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 1. Animated Living Aurora Background */
+body::before {
+  animation: auroraDrift 18s ease-in-out infinite;
+  will-change: filter, background-position;
+}
+
+/* 2. Glowing Brand Mark & Live Cloud Dot */
+.brand-mark {
+  animation: brandGlowPulse 4s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.live-dot {
+  animation: livePing 2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+/* 3. Hero Card Shimmer Sweep & Floating Stats */
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  animation: cardReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(216, 180, 254, 0.08),
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  animation: sheenSweep 6.5s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
+  pointer-events: none;
+}
+
+.stat-pill {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 260ms ease,
+              box-shadow 260ms ease;
+}
+
+.stat-pill:hover {
+  transform: translateY(-4px) scale(1.03);
+  border-color: rgba(192, 132, 252, 0.55);
+  box-shadow: 0 12px 28px rgba(147, 51, 234, 0.22);
+}
+
+/* 4. Staggered Entrance for All Cards (Home, Library, Notices) */
+.fade-up {
+  animation: cardReveal 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.grid-sections > *:nth-child(1),
+.grid-cards > *:nth-child(1) { animation-delay: 0.04s; }
+.grid-sections > *:nth-child(2),
+.grid-cards > *:nth-child(2) { animation-delay: 0.09s; }
+.grid-sections > *:nth-child(3),
+.grid-cards > *:nth-child(3) { animation-delay: 0.14s; }
+.grid-sections > *:nth-child(4),
+.grid-cards > *:nth-child(4) { animation-delay: 0.19s; }
+.grid-sections > *:nth-child(5),
+.grid-cards > *:nth-child(5) { animation-delay: 0.24s; }
+.grid-sections > *:nth-child(6),
+.grid-cards > *:nth-child(6) { animation-delay: 0.29s; }
+.grid-sections > *:nth-child(7) { animation-delay: 0.34s; }
+.grid-sections > *:nth-child(8) { animation-delay: 0.39s; }
+
+/* 5. Interactive Card Hover Lift + Glass Sheen + Spring Tap */
+.glass-card.interactive,
+.material-card,
+.announcement-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    box-shadow 260ms ease,
+    background-color 240ms ease;
+}
+
+.glass-card.interactive::before,
+.material-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(216, 180, 254, 0.10) 48%,
+    rgba(255, 255, 255, 0.12) 50%,
+    transparent 56%
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.glass-card.interactive:hover,
+.material-card:hover {
+  transform: translateY(-5px) scale(1.015);
+  border-color: rgba(192, 132, 252, 0.55);
+  box-shadow: 0 18px 36px rgba(10, 4, 24, 0.55), 0 0 22px rgba(168, 85, 247, 0.22);
+}
+
+.glass-card.interactive:hover::before,
+.material-card:hover::before {
+  transform: translateX(220%) skewX(-22deg);
+}
+
+.glass-card.interactive:active,
+.material-card:active {
+  transform: translateY(-1px) scale(0.975);
+  transition-duration: 90ms;
+}
+
+/* 6. Floating PDF Badge & Card Icon Bounce */
+.card-icon {
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 280ms ease;
+}
+
+.glass-card.interactive:hover .card-icon {
+  transform: scale(1.12) rotate(-4deg);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.45);
+}
+
+.pdf-badge-icon {
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.material-card:hover .pdf-badge-icon {
+  transform: scale(1.08) translateY(-2px);
+}
+
+/* 7. Tactile Buttons, Chips & Nav Active Pop */
+.btn,
+.btn-icon,
+.chip,
+.bottom-nav-item,
+.topbar-link,
+.admin-tab {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    color 180ms ease;
+}
+
+.btn:active,
+.btn-icon:active,
+.chip:active,
+.bottom-nav-item:active,
+.admin-tab:active {
+  transform: scale(0.93);
+}
+
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(147, 51, 234, 0.45);
+}
+
+#refreshBtn:active svg,
+#adminRefreshBtn:active svg {
+  animation: spinSlow 0.55s ease;
+}
+
+.bottom-nav-item.active svg {
+  animation: floatSubtle 2.8s ease-in-out infinite;
+}
+
+/* 8. Smooth Modal & Toast Entrances */
+.modal-backdrop:not(.hidden) {
+  animation: backdropFade 220ms ease both;
+}
+
+.modal-backdrop:not(.hidden) .modal-panel {
+  animation: modalPopIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast {
+  animation: toastSlideIn 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* 9. Accessibility: Respect User Reduced-Motion Setting */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
